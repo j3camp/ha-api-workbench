@@ -37,6 +37,23 @@ docker compose up --build
 
 需要 Python 3.9 以上：
 
+Windows 可直接雙擊 `start-local.bat`，或在終端執行：
+
+```bat
+start-local.bat
+```
+
+Linux／macOS 使用：
+
+```bash
+chmod +x start-local.sh
+./start-local.sh
+```
+
+腳本會在第一次執行時建立 `.venv`、安裝執行依賴，並由 `.env.example` 建立 `.env`。可使用 `--setup-only` 只準備環境，或使用 `--reinstall` 重新安裝依賴。
+
+也可以手動執行：
+
 ```bash
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
@@ -135,7 +152,16 @@ ruff check .
 pytest --cov=ha_workbench
 ```
 
-架構說明見 [ARCHITECTURE.md](docs/ARCHITECTURE.md)。
+### Spec-Driven Development
+
+- [SDD workflow](docs/sdd/README.md)：規格驅動流程與完成條件
+- [Product requirements](docs/sdd/requirements.md)：具編號的需求與驗收依據
+- [Technical design](docs/sdd/design.md)：介面、元件邊界與安全設計
+- [Change template](docs/sdd/change-template.md)：單次變更的規格、設計、任務與驗證模板
+- [Architecture](docs/ARCHITECTURE.md)／[Widget SDK](docs/WIDGET_SDK.md)：執行流程與 Widget 合約
+
+Codex 使用 [AGENTS.md](AGENTS.md)，GitHub Copilot 使用
+[repository instructions](.github/copilot-instructions.md)；兩者共用上述 SDD 基線。
 
 ## Open-source components
 
@@ -150,4 +176,3 @@ pytest --cov=ha_workbench
 - Lucide — ISC
 
 本專案採用 [MIT License](LICENSE)。
-

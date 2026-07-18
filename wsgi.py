@@ -1,6 +1,10 @@
 import os
 
-from ha_workbench import create_app, socketio
+from dotenv import load_dotenv
+
+load_dotenv()
+
+from ha_workbench import create_app, socketio  # noqa: E402
 
 app = create_app()
 
