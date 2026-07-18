@@ -32,10 +32,9 @@
       <div class="eyebrow">MODULE REGISTRY</div>
       <h2 class="h5 mb-0">Widget library</h2>
     </div>
-    <button type="button" class="btn-close" data-bs-dismiss="offcanvas"></button>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close widget library"></button>
   </div>
   <div class="offcanvas-body" id="widgetPalette"></div>
 </div>
 {% endblock %}
 {% block scripts %}<script type="module" src="{{ url_for('static', filename='js/dashboard.js') }}"></script>{% endblock %}
-

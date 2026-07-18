@@ -1,5 +1,6 @@
 const gridRoot = document.getElementById('dashboardGrid');
 const palette = document.getElementById('widgetPalette');
+const widgetLibrary = document.getElementById('widgetLibrary');
 const empty = document.getElementById('dashboardEmpty');
 const storageKey = 'ha-workbench-layout-v1';
 const moduleCache = new Map();
@@ -97,12 +98,13 @@ function renderPalette() {
     <article class="widget-palette-card">
       <div class="icon"><i data-lucide="${widget.icon}"></i></div>
       <div><h3>${widget.name}</h3><p>${widget.description}</p></div>
-      <button class="btn btn-sm btn-outline-light add-widget" data-widget="${widget.id}"><i data-lucide="plus"></i></button>
+      <button class="btn btn-sm btn-outline-light add-widget" data-widget="${widget.id}" aria-label="Add ${widget.name}" title="Add ${widget.name}"><i data-lucide="plus"></i></button>
     </article>`).join('');
   palette.querySelectorAll('.add-widget').forEach(button => button.addEventListener('click', async () => {
     const definition = manifest.widgets.find(widget => widget.id === button.dataset.widget);
     await addWidget(definition);
     saveLayout();
+    bootstrap.Offcanvas.getOrCreateInstance(widgetLibrary).hide();
   }));
   if (window.lucide) lucide.createIcons({ nodes: [palette] });
 }
