@@ -1,0 +1,153 @@
+# HA API Workbench
+
+一個獨立於 Home Assistant、以 Python／Flask 打造的模組化 API 實驗與 GUI 開發工具。
+
+它不需要 custom component 或 blueprint。瀏覽器只和 Workbench 溝通，Home Assistant access token 留在 Flask 服務的記憶體中；Workbench 再透過官方 REST API 與 WebSocket API 讀取狀態、監聽事件及執行 action。
+
+> 專案目前為 `0.1.0-alpha`。Action Console 會操作真實設備，請先在測試 instance 或非關鍵 entity 上使用。
+
+## 功能
+
+- Home Assistant instance 連線與版本狀態
+- 官方 REST／WebSocket API catalog
+- 通用 REST request builder 與 WebSocket command runner
+- 即時 `state_changed` event stream
+- Entity state explorer
+- Action Console，寫入操作必須明確確認
+- GridStack 模組化 dashboard，可拖曳、縮放、增刪與保存 layout
+- Chart.js 即時 numeric entity 圖表
+- Home Assistant Jinja Template Lab
+- Sandboxed Widget Playground
+- `postMessage` API bridge，客製 widget 無法直接讀取 access token
+- Docker Compose、pytest、Ruff 與 GitHub Actions CI
+
+## 快速啟動
+
+### Docker Compose
+
+```bash
+cp .env.example .env
+# 修改 .env 的 FLASK_SECRET_KEY
+docker compose up --build
+```
+
+開啟 <http://localhost:8080>。
+
+### 本機 Python
+
+需要 Python 3.9 以上：
+
+```bash
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+python -m pip install -e ".[dev]"
+python wsgi.py
+```
+
+## 連接 Home Assistant
+
+1. 在 Home Assistant 個人資料頁建立 Long-Lived Access Token。
+2. 開啟 Dashboard 的 **HA Connection** widget。
+3. 輸入 instance URL，例如 `http://homeassistant.local:8123`。
+4. 貼上 token 並連線。
+
+Workbench 不會把 token 寫入 localStorage、SQLite 或 repository。服務重啟後需要重新連線。
+
+正式多使用者部署應改用 Home Assistant OAuth／IndieAuth；Long-Lived Access Token 適合本機開發與單人部署。
+
+## 內建 API Catalog
+
+REST 範例包括：
+
+- `GET /api/`, `/api/config`, `/api/components`
+- `GET /api/events`, `/api/services`
+- `GET /api/states`, `/api/states/{entity_id}`
+- `GET /api/history/period`, `/api/logbook`
+- `POST /api/template`
+- `POST /api/events/{event_type}`
+- `POST /api/services/{domain}/{service}`
+- `POST`／`DELETE /api/states/{entity_id}`
+
+WebSocket 範例包括：
+
+- `get_states`, `get_config`, `get_services`
+- `subscribe_events`
+- `call_service`, `fire_event`, `ping`
+
+Catalog 只收錄 Home Assistant 公開文件中的核心介面。未文件化的 frontend registry 或 Energy Dashboard internal endpoint 不會成為必要依賴。
+
+官方文件：
+
+- [REST API](https://developers.home-assistant.io/docs/api/rest/)
+- [WebSocket API](https://developers.home-assistant.io/docs/api/websocket/)
+- [Authentication API](https://developers.home-assistant.io/docs/auth_api/)
+
+## Widget 開發
+
+Dashboard widget 是 ES module，需匯出：
+
+```js
+export async function mount(root, context) {
+  root.innerHTML = '<button>Load states</button>';
+  root.querySelector('button').onclick = async () => {
+    const result = await context.api.states();
+    console.log(result.states);
+  };
+
+  // Optional cleanup callback
+  return () => console.log('widget removed');
+}
+```
+
+將 module 放在 `src/ha_workbench/static/widgets/`，並在 `widgets.py` 註冊 manifest。完整介面請見 [Widget SDK](docs/WIDGET_SDK.md)。
+
+Playground 適合快速原型，不需修改 repository。它提供：
+
+```js
+const states = await ha.rest('GET', '/api/states');
+const result = await ha.ws({
+  type: 'call_service',
+  domain: 'light',
+  service: 'turn_on',
+  target: { entity_id: 'light.example' }
+}, true);
+```
+
+第二個參數 `true` 是寫入確認。沒有明確確認時，Workbench 後端會拒絕 `call_service`、`fire_event` 及非 GET REST request。
+
+## 安全模型
+
+- Token 只存在 server-side connection object。
+- API proxy 只允許同一 HA host 下的 `/api` path。
+- 不接受 URL 內嵌 username/password。
+- REST 寫入與具副作用的 WebSocket command 需要 `confirm=true`。
+- Playground iframe 使用 `sandbox="allow-scripts"`，透過 message bridge 呼叫 API。
+- Docker 使用非 root 使用者。
+- 預設單一 Gunicorn worker，因 connection registry 存在記憶體。
+
+若公開到區域網路以外，請再加上 TLS reverse proxy、Workbench 本身的登入、CSRF 防護、來源 allowlist 與 OAuth token encryption。
+
+## 開發
+
+```bash
+python -m pip install -e ".[dev]"
+ruff check .
+pytest --cov=ha_workbench
+```
+
+架構說明見 [ARCHITECTURE.md](docs/ARCHITECTURE.md)。
+
+## Open-source components
+
+- Flask — BSD-3-Clause
+- Flask-SocketIO — MIT
+- HTTPX — BSD-3-Clause
+- websocket-client — Apache-2.0
+- Bootstrap — MIT
+- GridStack.js — MIT
+- Chart.js — MIT
+- CodeMirror — MIT
+- Lucide — ISC
+
+本專案採用 [MIT License](LICENSE)。
+

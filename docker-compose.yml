@@ -1,0 +1,17 @@
+services:
+  workbench:
+    build: .
+    image: ghcr.io/j3camp/ha-api-workbench:local
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-change-this-before-exposing-the-service}
+      HA_REQUEST_TIMEOUT: ${HA_REQUEST_TIMEOUT:-15}
+      HA_WS_COMMAND_TIMEOUT: ${HA_WS_COMMAND_TIMEOUT:-15}
+      HA_WORKBENCH_INSTANCE_PATH: /app/instance
+    volumes:
+      - workbench-data:/app/instance
+
+volumes:
+  workbench-data:

@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}API Catalog · HA API Workbench{% endblock %}
+{% block content %}
+<div class="container-fluid px-3 px-lg-4 py-4">
+  <div class="row g-4">
+    <div class="col-xl-7">
+      <div class="d-flex flex-column flex-md-row justify-content-between gap-3 mb-4">
+        <div>
+          <div class="eyebrow">DOCUMENTED INTERFACES</div>
+          <h1 class="h2 mb-1">Home Assistant API Catalog</h1>
+          <p class="text-secondary mb-0">選擇範例、替換 placeholder，直接送到你的 HA instance。</p>
+        </div>
+        <div class="catalog-tabs btn-group align-self-start" role="group">
+          <button class="btn btn-outline-light active" data-transport="rest">REST</button>
+          <button class="btn btn-outline-light" data-transport="websocket">WebSocket</button>
+        </div>
+      </div>
+      <div class="input-group mb-3">
+        <span class="input-group-text"><i data-lucide="search"></i></span>
+        <input id="catalogSearch" class="form-control" placeholder="Search endpoints, actions, events…">
+      </div>
+      <div id="catalogList" class="catalog-list"></div>
+    </div>
+    <div class="col-xl-5">
+      <div class="panel sticky-xl-top runner-panel">
+        <div class="panel-heading">
+          <div>
+            <div class="eyebrow">REQUEST RUNNER</div>
+            <h2 class="h5 mb-0" id="runnerTitle">Choose an API</h2>
+          </div>
+          <span id="runnerRisk" class="risk-badge read">READ</span>
+        </div>
+        <div class="panel-body">
+          <div id="restRunner">
+            <label class="form-label">Method / path</label>
+            <div class="input-group mb-3">
+              <select id="runnerMethod" class="form-select method-select"><option>GET</option><option>POST</option><option>DELETE</option></select>
+              <input id="runnerPath" class="form-control font-monospace" value="/api/">
+            </div>
+          </div>
+          <div id="wsRunner" class="d-none">
+            <label class="form-label">WebSocket command</label>
+          </div>
+          <label class="form-label">JSON payload</label>
+          <textarea id="runnerBody" class="form-control code-area" rows="11">{}</textarea>
+          <div class="form-check mt-3" id="confirmWrap">
+            <input id="runnerConfirm" class="form-check-input" type="checkbox">
+            <label class="form-check-label" for="runnerConfirm">I understand this request may change Home Assistant or a real device.</label>
+          </div>
+          <button id="runRequestBtn" class="btn btn-accent w-100 mt-3"><i data-lucide="send"></i> Run request</button>
+          <div class="response-block mt-3">
+            <div class="response-meta" id="responseMeta">No response</div>
+            <pre id="runnerResponse">Select an API example to begin.</pre>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('static', filename='js/catalog.js') }}"></script>{% endblock %}
+

@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Widget Playground · HA API Workbench{% endblock %}
+{% block content %}
+<div class="container-fluid px-3 px-lg-4 py-4 playground-page">
+  <div class="d-flex flex-column flex-lg-row justify-content-between gap-3 mb-4">
+    <div>
+      <div class="eyebrow">SANDBOXED UI DEVELOPMENT</div>
+      <h1 class="h2 mb-1">Widget Playground</h1>
+      <p class="text-secondary mb-0">用 HTML／CSS／JavaScript 開發 UI，透過安全 bridge 對接 HA REST 或 WebSocket API。</p>
+    </div>
+    <div class="d-flex gap-2 align-self-start">
+      <button id="loadExampleBtn" class="btn btn-outline-light"><i data-lucide="file-code-2"></i> Load example</button>
+      <button id="runPlaygroundBtn" class="btn btn-accent"><i data-lucide="play"></i> Run preview</button>
+    </div>
+  </div>
+  <div class="row g-3 playground-grid">
+    <div class="col-xl-7">
+      <div class="panel h-100">
+        <div class="playground-tabs nav nav-tabs px-3 pt-2" role="tablist">
+          <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#htmlPane">HTML</button>
+          <button class="nav-link" data-bs-toggle="tab" data-bs-target="#cssPane">CSS</button>
+          <button class="nav-link" data-bs-toggle="tab" data-bs-target="#jsPane">JavaScript</button>
+        </div>
+        <div class="tab-content editor-tabs">
+          <div class="tab-pane fade show active" id="htmlPane"><textarea id="htmlEditor"></textarea></div>
+          <div class="tab-pane fade" id="cssPane"><textarea id="cssEditor"></textarea></div>
+          <div class="tab-pane fade" id="jsPane"><textarea id="jsEditor"></textarea></div>
+        </div>
+      </div>
+    </div>
+    <div class="col-xl-5">
+      <div class="panel preview-panel">
+        <div class="panel-heading">
+          <div><div class="eyebrow">SANDBOX</div><h2 class="h5 mb-0">Live preview</h2></div>
+          <span class="risk-badge read">POSTMESSAGE BRIDGE</span>
+        </div>
+        <iframe id="widgetPreview" title="Widget preview" sandbox="allow-scripts"></iframe>
+      </div>
+      <div class="panel mt-3">
+        <div class="panel-heading"><h2 class="h6 mb-0">Bridge console</h2></div>
+        <pre id="bridgeConsole" class="bridge-console">Ready.</pre>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('static', filename='js/playground.js') }}"></script>{% endblock %}
+
