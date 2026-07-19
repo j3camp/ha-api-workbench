@@ -6,6 +6,21 @@
 
 > 專案目前為 `0.1.0-alpha`。Action Console 會操作真實設備，請先在測試 instance 或非關鍵 entity 上使用。
 
+## 介面預覽
+
+### 模組化 Dashboard
+
+Dashboard 可自由組合 connection、entity、event 與 action widgets，並保存個人化 layout。
+
+![HA API Workbench 模組化 Dashboard](docs/images/dashboard.png)
+
+### API Catalog
+
+API Catalog 集中呈現文件化的 REST／WebSocket 操作，並提供可直接執行與檢視 response 的
+request runner。
+
+![HA API Workbench API Catalog 與 request runner](docs/images/api-catalog.png)
+
 ## 功能
 
 - Home Assistant instance 連線與版本狀態
