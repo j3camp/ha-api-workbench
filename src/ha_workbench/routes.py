@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import secrets
+from functools import wraps
 
 import httpx
 from flask import Blueprint, current_app, jsonify, render_template, request, session
@@ -13,6 +14,8 @@ from .widgets import widget_manifest
 
 pages = Blueprint("pages", __name__)
 api = Blueprint("api", __name__)
+
+STATE_CHANGING_WS_COMMANDS = frozenset({"call_service", "fire_event"})
 
 
 def _client_id():
@@ -26,15 +29,45 @@ def _manager():
     return current_app.extensions["ha_connections"]
 
 
-def _connection_or_error():
-    connection = _manager().get(_client_id())
-    if not connection:
-        return None, (jsonify({"ok": False, "error": "Connect to Home Assistant first."}), 409)
-    return connection, None
+def _json_error(message, status):
+    return jsonify({"ok": False, "error": str(message)}), status
 
 
-def _json_error(exc, status=400):
-    return jsonify({"ok": False, "error": str(exc)}), status
+def _json_object():
+    body = request.get_json(silent=True)
+    if body is None:
+        return {}
+    if not isinstance(body, dict):
+        raise ValueError("JSON request body must be an object")
+    return body
+
+
+def _with_connection(view):
+    @wraps(view)
+    def connected_view(*args, **kwargs):
+        connection = _manager().get(_client_id())
+        if connection is None:
+            return _json_error("Connect to Home Assistant first.", 409)
+        return view(connection, *args, **kwargs)
+
+    return connected_view
+
+
+def _require_confirmation(body, required, message):
+    if required and body.get("confirm") is not True:
+        raise ValueError(message)
+
+
+@api.errorhandler(ValueError)
+def _handle_validation_error(exc):
+    return _json_error(exc, 400)
+
+
+@api.errorhandler(HomeAssistantError)
+@api.errorhandler(httpx.HTTPError)
+@api.errorhandler(OSError)
+def _handle_upstream_error(exc):
+    return _json_error(exc, 502)
 
 
 @pages.get("/")
@@ -72,17 +105,14 @@ def widgets():
 
 @api.post("/session/connect")
 def connect():
-    body = request.get_json(silent=True) or {}
-    try:
-        connection = _manager().connect(
-            _client_id(),
-            body.get("base_url"),
-            body.get("token"),
-            verify_ssl=bool(body.get("verify_ssl", True)),
-        )
-        return jsonify({"ok": True, **connection.status()})
-    except (ValueError, HomeAssistantError, OSError) as exc:
-        return _json_error(exc, 400)
+    body = _json_object()
+    connection = _manager().connect(
+        _client_id(),
+        body.get("base_url"),
+        body.get("token"),
+        verify_ssl=bool(body.get("verify_ssl", True)),
+    )
+    return jsonify({"ok": True, **connection.status()})
 
 
 @api.post("/session/disconnect")
@@ -100,62 +130,50 @@ def status():
 
 
 @api.post("/ha/rest")
-def rest_request():
-    connection, error = _connection_or_error()
-    if error:
-        return error
-    body = request.get_json(silent=True) or {}
+@_with_connection
+def rest_request(connection):
+    body = _json_object()
     method = str(body.get("method") or "GET").upper()
-    if method != "GET" and body.get("confirm") is not True:
-        return _json_error("Write and execute requests require confirm=true", 400)
-    try:
-        result = connection.rest.request(
-            method,
-            body.get("path"),
-            json_body=body.get("body"),
-            params=body.get("params"),
-        )
-        return jsonify(result), (200 if result["ok"] else 502)
-    except (ValueError, HomeAssistantError, httpx.HTTPError) as exc:
-        return _json_error(exc, 502)
+    _require_confirmation(
+        body,
+        required=method != "GET",
+        message="Write and execute requests require confirm=true",
+    )
+    result = connection.rest.request(
+        method,
+        body.get("path"),
+        json_body=body.get("body"),
+        params=body.get("params"),
+    )
+    return jsonify(result), (200 if result["ok"] else 502)
 
 
 @api.post("/ha/ws")
-def ws_request():
-    connection, error = _connection_or_error()
-    if error:
-        return error
-    body = request.get_json(silent=True) or {}
-    command = body.get("command") if isinstance(body.get("command"), dict) else {}
-    if command.get("type") in {"call_service", "fire_event"} and body.get("confirm") is not True:
-        return _json_error("Commands that can change state require confirm=true", 400)
-    try:
-        return jsonify({"ok": True, "response": connection.ws.command(command)})
-    except (ValueError, HomeAssistantError) as exc:
-        return _json_error(exc, 502)
+@_with_connection
+def ws_request(connection):
+    body = _json_object()
+    command = body.get("command")
+    if not isinstance(command, dict):
+        raise ValueError("WebSocket command must be an object")
+    _require_confirmation(
+        body,
+        required=command.get("type") in STATE_CHANGING_WS_COMMANDS,
+        message="Commands that can change state require confirm=true",
+    )
+    return jsonify({"ok": True, "response": connection.ws.command(command)})
 
 
 @api.post("/ha/events/subscribe")
-def subscribe_events():
-    connection, error = _connection_or_error()
-    if error:
-        return error
-    body = request.get_json(silent=True) or {}
+@_with_connection
+def subscribe_events(connection):
+    body = _json_object()
     event_type = str(body.get("event_type") or "").strip() or None
-    try:
-        response = connection.ws.subscribe_events(event_type)
-        return jsonify({"ok": True, "event_type": event_type, "response": response})
-    except HomeAssistantError as exc:
-        return _json_error(exc, 502)
+    response = connection.ws.subscribe_events(event_type)
+    return jsonify({"ok": True, "event_type": event_type, "response": response})
 
 
 @api.get("/ha/states")
-def states():
-    connection, error = _connection_or_error()
-    if error:
-        return error
-    try:
-        response = connection.ws.command({"type": "get_states"})
-        return jsonify({"ok": True, "states": response.get("result", [])})
-    except HomeAssistantError as exc:
-        return _json_error(exc, 502)
+@_with_connection
+def states(connection):
+    response = connection.ws.command({"type": "get_states"})
+    return jsonify({"ok": True, "states": response.get("result", [])})

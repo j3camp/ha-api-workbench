@@ -21,6 +21,97 @@
 - `postMessage` API bridge，客製 widget 無法直接讀取 access token
 - Docker Compose、pytest、Ruff 與 GitHub Actions CI
 
+## 系統架構
+
+瀏覽器不直接連線 Home Assistant。Flask 依 signed session 的 opaque client ID 管理記憶體內
+connection，並把即時訊息限制在同一個 Socket.IO room。Token 只存在 backend client object。
+
+```mermaid
+flowchart LR
+    Browser["Browser<br/>Dashboard / Catalog / Playground"]
+
+    subgraph Workbench["HA API Workbench · single process"]
+        Pages["Flask pages + JSON API"]
+        Socket["Private Socket.IO room"]
+        Manager["ConnectionManager<br/>one connection per signed session"]
+        Rest["HomeAssistantRestClient"]
+        Ws["HomeAssistantWebSocketClient"]
+        Sandbox["Sandboxed iframe<br/>allow-scripts"]
+    end
+
+    HA["Home Assistant"]
+
+    Browser --> Pages
+    Browser <--> Socket
+    Browser --> Sandbox
+    Sandbox -->|"allowlisted postMessage bridge"| Browser
+    Pages --> Manager
+    Socket <--> Manager
+    Manager --> Rest
+    Manager --> Ws
+    Rest -->|"HTTP(S) /api only"| HA
+    Ws <-->|"WS(S) /api/websocket"| HA
+```
+
+元件責任、trust boundary 與 deployment 限制以
+[Technical design](docs/sdd/design.md) 和 [Architecture](docs/ARCHITECTURE.md) 為準。
+
+## Guarded API 流程
+
+所有 Home Assistant 操作先確認 signed session 是否有 connection。JSON endpoint 只接受 object；
+REST 非 `GET` request，以及 `call_service`／`fire_event`，都必須帶 literal JSON boolean
+`confirm: true`。UI 的確認提示只是額外保護，不能取代 server-side guard。
+
+```mermaid
+flowchart TD
+    Start["Workbench API request"] --> Connected{"Session has HA connection?"}
+    Connected -- "No" --> E409["409 · connect first"]
+    Connected -- "Yes" --> Object{"JSON body is an object?"}
+    Object -- "No" --> E400["400 · public error envelope"]
+    Object -- "Yes" --> Write{"REST write or state-changing WS command?"}
+    Write -- "Yes" --> Confirm{"confirm is literal true?"}
+    Confirm -- "No" --> E400
+    Confirm -- "Yes" --> Validate["Backend client validates command / method / /api path"]
+    Write -- "No" --> Validate
+    Validate --> Valid{"Caller input valid?"}
+    Valid -- "No" --> E400
+    Valid -- "Yes" --> Upstream["Call Home Assistant with bounded timeout"]
+    Upstream --> Result{"Upstream succeeds?"}
+    Result -- "No" --> E502["502 · public error envelope"]
+    Result -- "Yes" --> E200["200 · bounded response wrapper"]
+```
+
+## WebSocket command 與事件循序
+
+WebSocket client 使用 server-assigned monotonic ID 關聯 command result；`state_changed` 在連線後
+自動訂閱，事件只傳給擁有該 connection 的 browser room。
+
+```mermaid
+sequenceDiagram
+    participant Widget as Dashboard widget
+    participant API as Flask API route
+    participant Manager as ConnectionManager
+    participant WS as HA WebSocket client
+    participant HA as Home Assistant
+    participant Room as Private Socket.IO room
+
+    Widget->>API: POST /api/ha/ws
+    API->>Manager: get(signed client ID)
+    Manager-->>API: session-owned connection
+    API->>API: validate JSON and confirmation policy
+    API->>WS: command(payload)
+    WS->>WS: assign monotonic ID and register waiter
+    WS->>HA: command with server-assigned ID
+    HA-->>WS: result with matching ID
+    WS-->>API: correlated result
+    API-->>Widget: stable JSON response
+
+    HA-->>WS: subscribed event
+    WS->>Manager: session event callback
+    Manager->>Room: emit ha_event to owner only
+    Room-->>Widget: ha:event DOM bridge
+```
+
 ## 快速啟動
 
 ### Docker Compose
@@ -151,6 +242,17 @@ python -m pip install -e ".[dev]"
 ruff check .
 pytest --cov=ha_workbench
 ```
+
+### Clean Code + BDD workflow
+
+1. 先從 SDD 的 `FR-*`／`NFR-*` 寫出 Given／When／Then acceptance scenarios。
+2. 建立會失敗的 focused test，讓 public behavior 成為重構護欄。
+3. 用小函式、清楚命名和單一責任移除重複，並維持 component ownership。
+4. 先跑 focused tests，再跑 Ruff 與完整 coverage gate。
+5. 同步 issue、change specification、README／architecture 文件與 PR verification evidence。
+
+本次流程的可複用模板在 [Change template](docs/sdd/change-template.md)。安全相關行為必須在
+server boundary 測試；前端確認、mock 或手動測試都不能取代 backend regression test。
 
 ### Spec-Driven Development
 
